@@ -5,6 +5,9 @@
 **基于 Nebius Token Factory 的 5 秒 NVIDIA HGX 硬件准入门控、双对数物理 Roofline 引擎与多轮 Nemotron 3 / 3.5-VL SRE 智能体**  
 为 **Nebius AI Builder Hackathon**（*主赛道* + *Best Use of NVIDIA 特别奖*）打造。
 
+- **在线演示（HTTPS）**：https://rooflineops-agent.onrender.com
+- **GitHub 仓库**：https://github.com/wjsghk7664/nebius-rooflineops-agent
+
 > 零外部运行时依赖（纯 Python 3.12 标准库）。集成直连 CUDA Driver API（`ctypes`）带宽探测、8-GPU HGX 慢卡雷达、Hopper/Blackwell 内核取证、双对数物理 Roofline 模型、**配备防幻觉物理校验器的真实多轮 `tool_choice: "auto"` NVIDIA Nemotron 3 工具调用循环**、**`nvidia/nemotron-3.5-super-vl-120b-a12b` 多模态截图诊断**以及 **7 工具 `stdio` MCP 服务器**。
 
 ---

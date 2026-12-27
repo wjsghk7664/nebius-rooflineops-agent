@@ -3,7 +3,9 @@
 > **Target Event**: Nebius AI Builder Hackathon  
 > **Prize Pool**: `$50,000+` cash (`1st $20,000` / `2nd $15,000` / `3rd $10,000` + **`Best Use of NVIDIA $5,000`**)  
 > **Deadline**: `2027-03-12 05:00 KST` (Mar 11, 2027 12:00 PM PT)  
-> **Target Tracks**: *Main Track* + *Best Use of NVIDIA Special Prize*
+> **Target Tracks**: *Main Track* + *Best Use of NVIDIA Special Prize*  
+> **Live Demo URL**: https://rooflineops-agent.onrender.com  
+> **Public Repository**: https://github.com/wjsghk7664/nebius-rooflineops-agent
 
 ---
 

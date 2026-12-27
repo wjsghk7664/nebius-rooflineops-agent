@@ -5,6 +5,9 @@
 **Nebius Token Factory 기반 5초 NVIDIA HGX 하드웨어 게이트, Log-Log 물리 루프라인 엔진 & 멀티턴 Nemotron 3 / 3.5-VL SRE 에이전트**  
 **Nebius AI Builder Hackathon** (*메인 트랙* + *Best Use of NVIDIA 특별상*) 출품작입니다.
 
+- **라이브 데모 (HTTPS)**: https://rooflineops-agent.onrender.com
+- **GitHub 저장소**: https://github.com/wjsghk7664/nebius-rooflineops-agent
+
 > 외부 런타임 패키지 의존성 0개(순수 Python 3.12 표준 라이브러리). CUDA Driver API(`ctypes`) 실측 대역폭 프로브, 8-GPU HGX 스트래글러 레이더, Hopper/Blackwell 커널 포렌식, Log-Log 물리 루프라인 모델, **할루시네이션 차단 물리 크리틱을 결합한 멀티턴 `tool_choice: "auto"` NVIDIA Nemotron 3 툴 콜링 루프**, **`nvidia/nemotron-3.5-super-vl-120b-a12b` 멀티모달 스크린샷 진단**, 그리고 **7개 도구 `stdio` MCP 서버**를 하나로 통합했습니다.
 
 ---

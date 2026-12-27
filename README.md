@@ -5,6 +5,9 @@ English | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [日本�
 **5-Second NVIDIA HGX Hardware Gate, Log-Log Physical Roofline Engine & Multi-Turn Nemotron 3 / 3.5-VL SRE Agent on Nebius Token Factory**  
 Built for the **Nebius AI Builder Hackathon** (*Main Track* + *Best Use of NVIDIA Special Prize*).
 
+- **Live Demo (HTTPS)**: https://rooflineops-agent.onrender.com
+- **Repository**: https://github.com/wjsghk7664/nebius-rooflineops-agent
+
 > Zero external runtime dependencies (pure Python 3.12 standard library). Combines direct CUDA Driver API (`ctypes`) bandwidth probing, 8-GPU HGX straggler detection, Hopper/Blackwell kernel forensics, log-log physical roofline equations, a **real multi-turn `tool_choice: "auto"` NVIDIA Nemotron 3 agent loop with an anti-hallucination physics critic**, **`nvidia/nemotron-3.5-super-vl-120b-a12b` multimodal screenshot diagnostics**, and a **7-tool `stdio` MCP Server**.
 
 ---

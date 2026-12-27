@@ -5,6 +5,9 @@
 **Nebius Token Factory 連携 5秒 NVIDIA HGX ハードウェアゲート、両対数物理ルーフライン & マルチターン Nemotron 3 / 3.5-VL SRE エージェント**  
 **Nebius AI Builder Hackathon**（*メイントラック* + *Best Use of NVIDIA 特別賞*）向けプロダクトです。
 
+- **ライブデモ（HTTPS）**: https://rooflineops-agent.onrender.com
+- **GitHub リポジトリ**: https://github.com/wjsghk7664/nebius-rooflineops-agent
+
 > 外部ランタイム依存ゼロ（純粋な Python 3.12 標準ライブラリ）。CUDA Driver API（`ctypes`）帯域マイクロプローブ、8-GPU HGX ストラグラーレーダー、Hopper/Blackwell カーネルフォレンジクス、両対数物理ルーフライン、**ハルシネーション検出物理クリティック付きマルチターン `tool_choice: "auto"` NVIDIA Nemotron 3 ツール実行ループ**、**`nvidia/nemotron-3.5-super-vl-120b-a12b` マルチモーダル画面診断**、**7 ツール `stdio` MCP サーバ**を統合しています。
 
 ---
