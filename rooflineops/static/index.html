@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en" data-sig="silicon" data-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ROOFLINEOPS — NVIDIA HGX Hardware Gate, Log-Log Roofline &amp; Nebius SRE Workbench</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="tb-left">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <span class="tag-brand">01 // NEBIUS × NVIDIA</span>
+      <div class="title-stack">
+        <h1>ROOFLINEOPS</h1>
+        <span class="ver-chip" id="skinSubtitle">ATELIER SILICON · v2.0 SRE INSTRUMENT</span>
+      </div>
+    </div>
+
+    <div class="tb-right">
+      <div class="skin-switch" role="tablist" aria-label="Console Skin">
+        <button class="skin-btn active" data-set-sig="silicon" role="tab" aria-selected="true">
+          <span class="dot-silicon"></span>01 SILICON
+        </button>
+        <button class="skin-btn" data-set-sig="subzero" role="tab" aria-selected="false">
+          <span class="dot-subzero"></span>03 SUB-ZERO
+        </button>
+      </div>
+      <button id="btnModeToggle" class="ctrl-chip" title="Toggle Dark / Light Polarity">DARK</button>
+      <span id="nebiusBadge" class="status-chip">Token Factory: Checking...</span>
+      <span id="overallChip" class="status-chip">IDLE</span>
+    </div>
+  </header>
+
+  <nav class="subnav">
+    <div class="nav-tabs">
+      <button class="nav-tab active" data-tab="hgx"><span class="coord">01 //</span> HGX 8-GPU Baseboard &amp; Straggler Radar</button>
+      <button class="nav-tab" data-tab="roofline"><span class="coord">02 //</span> Log-Log Physical Roofline &amp; VRAM Budget</button>
+      <button class="nav-tab" data-tab="forensics"><span class="coord">03 //</span> dmesg Xid &amp; nvidia-smi XML Forensics</button>
+    </div>
+    <div class="nav-right">
+      <span class="nav-meta">MCP STDIO · 6 TOOLS</span>
+      <button id="btnCmdOpen" class="ctrl-chip" title="Open SRE Command Palette">CMD <kbd>⌘K</kbd></button>
+    </div>
+  </nav>
+
+  <!-- STATUS BANNER -->
+  <div id="verdictStrip" class="verdict-strip">
+    <span id="verdictCode" class="v-code">READY</span>
+    <span id="verdictHeadline" class="v-headline">Select a live node or HGX fault scenario and execute audit.</span>
+    <span id="receiptTag" class="receipt-tag mono">RECEIPT: —</span>
+    <button id="btnVerifyRecovery" class="btn-sm btn-accent hidden" title="Simulate Draining Faulty Node and Verifying Replacement HGX Node">Simulate Drain &amp; Verify Recovery →</button>
+    <span id="nodeHostTag" class="mono-dim">—</span>
+  </div>
+
+  <!-- CLOSED-LOOP RECOVERY VERIFICATION PROOF BANNER -->
+  <div id="recoveryBanner" class="recovery-banner hidden"></div>
+
+  <!-- INLINE NON-BLOCKING TOAST -->
+  <div id="toastBar" class="toast-bar hidden" role="status" aria-live="polite"></div>
+
+  <main class="shell">
+    <!-- SHARED LEFT INSTRUMENT RACK -->
+    <aside class="control-rack">
+      <div class="rack-head">
+        <span class="micro">00 // NODE &amp; CLUSTER PARAMETERS</span>
+        <span class="led-dot" id="rackLed"></span>
+      </div>
+
+      <label for="scenarioSel">Hardware Gate Target / Fault Injection</label>
+      <select id="scenarioSel"></select>
+
+      <label for="gpuSel">NVIDIA Architecture (Official Specs)</label>
+      <select id="gpuSel"></select>
+
+      <div class="grid2">
+        <div>
+          <label for="numGpus">GPUs / Node</label>
+          <input id="numGpus" type="number" min="1" max="64" value="8" />
+        </div>
+        <div>
+          <label for="osMode">Host OS</label>
+          <select id="osMode">
+            <option value="headless_linux">Headless Linux</option>
+            <option value="windows_desktop">Windows Desktop</option>
+          </select>
+        </div>
+      </div>
+
+      <label for="modelSel">Open-Weight LLM Preset</label>
+      <select id="modelSel"></select>
+
+      <div class="grid2">
+        <div>
+          <label for="bpwInput">Weights (bpw)</label>
+          <input id="bpwInput" type="number" step="0.5" min="2" max="16" value="4.5" />
+        </div>
+        <div>
+          <label for="kvPrec">KV Cache</label>
+          <select id="kvPrec">
+            <option value="fp8">FP8 (1 B)</option>
+            <option value="int8">INT8 (1 B)</option>
+            <option value="fp16">FP16 (2 B)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div>
+          <label for="ctxInput">Context Len</label>
+          <input id="ctxInput" type="number" step="1024" min="1024" max="262144" value="32768" />
+        </div>
+        <div>
+          <label for="batchInput">Concurrency</label>
+          <input id="batchInput" type="number" min="1" max="128" value="4" />
+        </div>
+      </div>
+
+      <button id="runBtn" class="btn-run">EXECUTE 5-SEC GATE &amp; TRIAGE</button>
+
+      <div class="trace-box">
+        <div class="micro" style="margin-bottom:8px;">AUTONOMOUS AGENT PIPELINE</div>
+        <div id="traceList" class="trace-list"></div>
+      </div>
+    </aside>
+
+    <!-- RIGHT WORKBENCH AREA -->
+    <section class="workbench">
+      <!-- TAB 1: HGX 8-GPU BASEBOARD & STRAGGLER RADAR -->
+      <div id="tab-hgx" class="tab-panel active">
+        <div class="kpi-matrix">
+          <div class="kpi"><span class="micro">VRAM REQUIRED / TOTAL</span><div id="kVram" class="kpi-val">—</div></div>
+          <div class="kpi"><span class="micro">DECODE EXPECTED / ROOFLINE</span><div id="kDecode" class="kpi-val accent">—</div></div>
+          <div class="kpi"><span class="micro">LATENCY SLO (TTFT / TPOT)</span><div id="kPrefill" class="kpi-val">—</div></div>
+          <div class="kpi"><span class="micro">UNIT COST / 1M OUT TOKENS</span><div id="kCost" class="kpi-val">—</div></div>
+        </div>
+
+        <div class="impact-strip" id="impactStrip">
+          <div class="imp-cell">
+            <span class="micro">CLUSTER GOODPUT</span>
+            <strong id="impGoodput" class="mono">—</strong>
+          </div>
+          <div class="imp-cell">
+            <span class="micro">64-GPU JOB BLAST RADIUS</span>
+            <strong id="impBlast" class="mono">—</strong>
+          </div>
+          <div class="imp-cell imp-route">
+            <span class="micro">NEMOTRON 3 MULTI-TIER ROUTER</span>
+            <div class="route-line">
+              <span id="impTierBadge" class="tier-pill">SUPER</span>
+              <span id="impModelName" class="mono route-model">—</span>
+            </div>
+            <div id="impRouteReason" class="route-reason">—</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <span class="micro"><span class="coord">01 //</span> HGX BASEBOARD TOPOLOGY · CLICK ANY GPU TO INSPECT DCGM TELEMETRY</span>
+            <span id="probeReadout" class="mono-dim">Probe: —</span>
+          </div>
+          <div id="hgxGrid" class="hgx-grid"></div>
+          <div id="gpuDetailBar" class="gpu-detail-bar">
+            <span id="gpuDetailText" class="mono">Select any GPU tile above to inspect per-GPU DCGM telemetry.</span>
+            <div class="btn-row">
+              <button id="btnJumpNccl" class="btn-sm btn-accent hidden">Inspect in 03C NCCL Auditor →</button>
+              <button id="btnCopyGpuDiag" class="btn-sm">Copy dcgmi diag</button>
+            </div>
+          </div>
+          <div id="faultList" class="fault-list"></div>
+        </div>
+
+        <div class="split-2">
+          <div class="panel">
+            <div class="panel-head">
+              <span class="micro"><span class="coord">02 //</span> PRODUCTION QUARANTINE &amp; MONITORING RUNBOOK</span>
+              <div class="mini-tabs" id="rbTabs">
+                <button class="mtab active" data-rb="slurm">Slurm</button>
+                <button class="mtab" data-rb="kubernetes">K8s</button>
+                <button class="mtab" data-rb="diagnostics">DCGM / IB</button>
+                <button class="mtab" data-rb="prometheus">Prometheus</button>
+                <button class="mtab" data-rb="slurm_prolog">Prolog</button>
+                <button class="mtab" data-rb="k8s_npd">K8s NPD</button>
+              </div>
+            </div>
+            <div class="code-wrap">
+              <button id="btnCopyRb" class="copy-btn">COPY</button>
+              <pre id="runbookCode"></pre>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="micro"><span class="coord">03 //</span> SRE TRIAGE SYNTHESIS (NEBIUS TOKEN FACTORY)</span>
+              <span id="nemotronMode" class="mono-dim">—</span>
+            </div>
+            <pre id="sreReport" class="report-pre"></pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: LOG-LOG PHYSICAL ROOFLINE & VRAM BUDGET -->
+      <div id="tab-roofline" class="tab-panel">
+        <div class="split-2">
+          <div class="panel">
+            <div class="panel-head">
+              <span class="micro"><span class="coord">02 //</span> LOG-LOG HARDWARE ROOFLINE (FLOP/B vs TFLOPS)</span>
+              <span id="ridgeTag" class="mono-dim">Ridge: —</span>
+            </div>
+            <div id="rooflineSvgWrap" class="svg-wrap"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="micro">EXACT HBM / VRAM MEMORY PARTITION</span>
+              <span id="headroomTag" class="mono-dim">—</span>
+            </div>
+            <div class="vram-meter">
+              <div id="segW" class="seg-w"></div>
+              <div id="segKv" class="seg-kv"></div>
+              <div id="segOs" class="seg-os"></div>
+            </div>
+            <div id="vramLegend" class="vram-legend"></div>
+            <div class="micro" style="margin:14px 0 8px;">$0 &amp; CLUSTER RIGHT-SIZING RECOMMENDATIONS</div>
+            <div id="recBox" class="rec-box"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <span class="micro"><span class="coord">02B //</span> NEBIUS AI CLOUD HEALTHY NVIDIA FLEET RIGHT-SIZING (PARETO BASELINES)</span>
+            <span id="sweepSummaryTag" class="mono-dim">Current Node Batch Sweep: —</span>
+          </div>
+          <div id="fleetTableWrap" class="fleet-table-wrap"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: DMESG XID & NVIDIA-SMI XML FORENSICS -->
+      <div id="tab-forensics" class="tab-panel">
+        <div class="split-2">
+          <div class="panel">
+            <div class="panel-head">
+              <span class="micro"><span class="coord">03A //</span> KERNEL DMESG NVRM XID DECODER (HOPPER / BLACKWELL)</span>
+              <div class="btn-row">
+                <button id="btnLoadDmesg" class="btn-sm">Load Xid 63/74/79 Sample</button>
+                <button id="btnParseDmesg" class="btn-sm btn-accent">Decode Xid Log</button>
+              </div>
+            </div>
+            <textarea id="dmesgInput" rows="8" spellcheck="false"></textarea>
+            <div id="dmesgOut" class="forensics-out"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="micro"><span class="coord">03B //</span> NVIDIA-SMI -Q -X XML TELEMETRY PARSER</span>
+              <div class="btn-row">
+                <button id="btnLoadXml" class="btn-sm">Load H200 XML Sample</button>
+                <button id="btnParseXml" class="btn-sm btn-accent">Audit XML Dump</button>
+              </div>
+            </div>
+            <textarea id="xmlInput" rows="8" spellcheck="false"></textarea>
+            <div id="xmlOut" class="forensics-out"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <span class="micro"><span class="coord">03C //</span> NCCL ALL_REDUCE_PERF BUSBW FABRIC AUDITOR (NVLINK 4.0 / 5.0 LINE RATE)</span>
+            <div class="btn-row">
+              <button id="btnLoadNccl" class="btn-sm">Load H200 NCCL Sample</button>
+              <button id="btnParseNccl" class="btn-sm btn-accent">Audit busbw</button>
+            </div>
+          </div>
+          <textarea id="ncclInput" rows="5" spellcheck="false"></textarea>
+          <div id="ncclOut" class="forensics-out"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ⌘K SRE COMMAND PALETTE -->
+  <div id="cmdBackdrop" class="cmd-backdrop hidden" aria-hidden="true">
+    <div class="cmd-dialog" role="dialog" aria-label="SRE Command Palette">
+      <div class="cmd-input-wrap">
+        <span class="micro" style="color:var(--accent);">CMD</span>
+        <input id="cmdInput" class="cmd-input" type="text" placeholder="Run gate, switch skin (Silicon / Sub-Zero), load scenario, copy runbook..." autocomplete="off" />
+        <kbd>ESC</kbd>
+      </div>
+      <div id="cmdList" class="cmd-list"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
