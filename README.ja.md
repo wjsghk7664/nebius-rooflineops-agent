@@ -1,71 +1,94 @@
-[English](README.md) | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
+[English](README.md) | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | 日本語
 
-# ROOFLINEOPS v4
+# ROOFLINEOPS
 
-**自律型 NVIDIA HGX 8-GPU ハードウェアゲート・ストラグラーレーダー・Goodput／フリート影響半径エンジン・SHA-256 閉ループ復旧検証・バッチスイープ物理ルーフライン & Nebius Token Factory 3 ティア NVIDIA Nemotron 3 SRE エージェント**
+**Nebius Token Factory 連携 5秒 NVIDIA HGX ハードウェアゲート、両対数物理ルーフライン & マルチターン Nemotron 3 / 3.5-VL SRE エージェント**  
+**Nebius AI Builder Hackathon**（*メイントラック* + *Best Use of NVIDIA 特別賞*）向けプロダクトです。
 
-**Nebius AI Builder Hackathon** 出展作品（*メイントラック + Best Use of NVIDIA 特別賞*）。
-
----
-
-## 解決する課題
-
-大規模オープンウェイト LLM（**NVIDIA Nemotron 3 Nano 30B-A3B**、**Nemotron 3 Super 120B-A12B**、**Nemotron 3 Ultra 550B**）をマルチ GPU クラウドクラスタへ展開する際、最初の 1 トークンを出力する前に 2 つの高コスト障害が発生します：
-1. **サイレントハードウェア／ストラグラー障害**：隠れた TDP 電力制限、HGX 8 基中 1 基のサーマルスロットリングが同期 NCCL All-Reduce 全体を遅延させる現象（`>2σ` ストラグラーによる **クラスタ Goodput 20–30%+ 損失**）、NVLink CRC エラー、Hopper/Blackwell NVRM Xid 致命障害（`Xid 63/74/79/119/149`）、PCIe 降格（`Gen5 x16 → Gen3 x4`）、Docker `cgroup` メモリ罠（`Exit 137`）。
-2. **VRAM・レイテンシ SLO・帯域サイジング誤差**：32K–128K コンテキストでの GQA KV キャッシュ膨張を見誤ったり、実メモリ帯域（`GB/s`）・対話 `TTFT / TPOT` SLO・`1M 出力トークン単価（$）` ではなく理論ピーク TFLOPS でクラスタを過大確保する問題。
-
-**ROOFLINEOPS v4** は 5 秒 NVIDIA HGX ハードウェアゲートを実行し、サイレントストラグラーとカーネル Xid・NCCL `busbw` 障害を分離、**クラスタ Goodput % と 64-GPU フリート影響半径（`$/day`）**を定量化し、**SHA-256 物理検証レシート**付きで隔離・置換復旧を実証します。**Slurm / Kubernetes / DCGM / Prometheus / Slurm Prolog / K8s NPD** の 6 種自動修復ランブック、**Nebius Token Factory 3 ティア NVIDIA Nemotron 3 ルーター（`Nano` / `Super` / `Ultra`）**、デュアルスキン Web 計器（**ROOFLINE ATELIER — Skin 01 `ATELIER SILICON` + Skin 03 `SUB-ZERO PRECISION`**）、CLI、**6 ツール `stdio` MCP サーバー**を提供します。
+> 外部ランタイム依存ゼロ（純粋な Python 3.12 標準ライブラリ）。CUDA Driver API（`ctypes`）帯域マイクロプローブ、8-GPU HGX ストラグラーレーダー、Hopper/Blackwell カーネルフォレンジクス、両対数物理ルーフライン、**ハルシネーション検出物理クリティック付きマルチターン `tool_choice: "auto"` NVIDIA Nemotron 3 ツール実行ループ**、**`nvidia/nemotron-3.5-super-vl-120b-a12b` マルチモーダル画面診断**、**7 ツール `stdio` MCP サーバ**を統合しています。
 
 ---
 
 ## 主な機能
 
-1. **5 秒 NVIDIA HGX 8-GPU ハードウェアゲート・クリック検査ベースボード & ストラグラーレーダー（`rooflineops/gpu_gate.py`）**
-   - HGX SXM 8 GPU を一括監査（`power.limit`、アイドル電力、SM クロック、スロットルフラグ、PCIe 世代／幅、ECC DBE、NVLink CRC、Linux `cgroup` RAM、ランク別 NCCL ステップ $z$-スコア `>2σ`）。
-   - 各 GPU タイルをクリックすると `DCGM_FI_DEV_*` 個別テレメトリ、`dcgmi diag -r 2 -i <idx>` ワンクリックコピー、ストラグラー GPU から **NCCL `busbw` 監査タブ**への直接ジャンプが表示されます。
-   - 外部依存ゼロの **CUDA Driver API（`ctypes` → `libcuda.so.1` / `nvcuda.dll`）** pinned `H2D`/`D2H`/`D2D` 計測プローブ + 決定論的**障害注入シナリオ**を内蔵。
-2. **Nebius Token Factory 3 ティア NVIDIA Nemotron 3 ルーター（`rooflineops/nebius_client.py`, `rooflineops/agent.py`）**
-   - 障害重大度とノード規模に応じ `https://api.tokenfactory.nebius.com/v1/chat/completions` の呼び出しティアを動的選択します（`NEBIUS_API_KEY` 制御、シークレット直書きゼロ、オフライン時は物理エンジンへフォールバック）：
-     - **`NANO`**（`nvidia/nemotron-3-nano-30b-a3b`）：正常ノード高速確認（常時 Ultra 比 `82%` コスト削減）。
-     - **`SUPER`**（`nvidia/nemotron-3-super-120b-a12b`）：単一ノードのストラグラー・スロットル・VRAM 原因解析（`54%` コスト削減）。
-     - **`ULTRA`**（`nvidia/Nemotron-3-Ultra-550B`）：`FATAL_RMA`（Xid 48/64/79/95/149）またはマルチノード（`>8 GPUs`）隔離時のみエスカレーション。
-   - 5 段階ツール実行トレース（`hgx_gate` → `roofline_math` → `nemotron_router` → `token_factory` → `physics_receipt`）、**独立 SHA-256 物理検証レシート（`VERIFIED_DEPLOY` / `REFUSE_DEPLOY`）**、ワンクリック**閉ループ隔離・置換復旧検証**（Goodput `77.1% → 100.0%`、`+$1,231/day` 回収）を表示。
-3. **実戦 `dmesg` NVRM Xid デコーダー、`nvidia-smi -q -x` XML パーサー & `nccl-tests` `busbw` 監査器（`rooflineops/xid_parser.py`）**
-   - Hopper/Blackwell カーネル Xid ログ（`Xid 13..149`）、`nvidia-smi -q -x` XML、`all_reduce_perf` `busbw` 出力を NVLink 4.0/5.0 上限比で自動評価。
-   - **Slurm DRAIN**、**Kubernetes cordon/taint**、**DCGM/InfiniBand**、**Prometheus `DCGM_FI_DEV_*` アラート YAML**、**`slurm-gpu-gate-prolog.sh`**、**Kubernetes Node Problem Detector（NPD）JSON** の 6 種ランブックを生成。
-4. **両対数ルーフライン バッチスイープ（`B=1..128`）、`TTFT / TPOT` SLO & Nebius NVIDIA フリートパレート比較表（`rooflineops/roofline.py`）**
-   - 公式 NVIDIA 仕様 `12` アーキテクチャ（`B200 SXM`〜`RTX 4060 Ti`）対応。
-   - CSS トークン連動 **Tufte 両対数 SVG ルーフライン**に **`B=1..128` バッチスイープ軌跡と最適 SLO バッチ `B*`** を描画し、精密 VRAM 内訳、`TTFT/TPOT` SLO、**クラスタ Goodput %**、**64-GPU 影響半径**、**5 構成 Nebius NVIDIA フリート比較表**（`8x B200`, `8x H200`, `4x H200`, `8x H100`, `8x L40S`、`PARETO OPTIMAL` 表示）を出力。
-5. **6 ツール JSON-RPC 2.0 `stdio` MCP サーバー（`rooflineops/mcp_server.py`）& デュアルスキン Web 計器**
-   - `audit_gpu_node`、`parse_xid_dmesg`、`parse_nvidia_smi_xml`、`parse_nccl_busbw`、`simulate_llm_roofline`、`diagnose_cluster` を `stdio` MCP 公開。
-   - デフォルト **01 `ATELIER SILICON`**、ワンクリック **03 `SUB-ZERO PRECISION`** コックピット切替、**Dark/Light OKLCH 極性切替**、**`⌘K` / `Ctrl+K`** SRE コマンドパレット搭載。
+- **5秒 NVIDIA HGX ハードウェアゲート & ストラグラーレーダー（`rooflineops/gpu_gate.py`）**:
+  - 19 項目のリアルタイム `nvidia-smi` テレメトリ（`power.limit` 対 `power.default_limit`、アイドル電力、SM クロック、4 種のスロットル要因、PCIe 世代/レーン数）を監査。
+  - 依存ゼロの **CUDA Driver API（`ctypes` → `libcuda.so.1` / `nvcuda.dll`）** ピン留め `128 MB` `H2D` / `D2H` / `D2D` 計測と、Linux `cgroup` メモリ上限トラップ（`/sys/fs/cgroup/memory.max` 対 `/proc/meminfo`）を検出。
+  - 8-GPU HGX ベースボード上でピア正規化 NCCL ステップ時間 z スコア（`z > 2.0σ`、例: Xid 0 件のまま GPU5 が `84°C`、`1410 MHz`、`184.6 ms`、`+2.47σ`）によりサイレントストラグラーを特定し、`HBM ECC DBE`・`NVLink CRC`・`InfiniBand SymbolErrorCounter` を同時監視。
+  - **クラスタ Goodput %** と **64-GPU ジョブ影響半径（`$/day`）** を算出し、**SHA-256 物理検証レシート**（`VERIFIED_DEPLOY` / `REFUSE_DEPLOY`）発行とワンクリック **閉ループ隔離・置換復旧検証**（Goodput `77.1% → 100.0%`、`+$1,231/day` 回復）を実証。
+- **3 ティア NVIDIA Nemotron 3 マルチターンツール実行 & 物理グラウンディングクリティック（`rooflineops/nebius_client.py`, `agent.py`）**:
+  - Nebius Token Factory（`https://api.tokenfactory.nebius.com/v1`）上で障害深刻度に応じ **3 ティアの NVIDIA Nemotron 3** へ自動ルーティング：
+    - `NANO`（`nvidia/nemotron-3-nano-30b-a3b`、Ultra 比コスト `-82%`）：正常ゲート迅速確認
+    - `SUPER`（`nvidia/nemotron-3-super-120b-a12b`、`-54%`）：単一ノード ストラグラー/スロットル/VRAM 原因解析
+    - `ULTRA`（`nvidia/Nemotron-3-Ultra-550B`）：`FATAL_RMA`・マルチノード影響隔離の高度合成
+  - 5 種の決定論的 SRE ツール（`audit_gpu_node`, `simulate_llm_roofline`, `simulate_batch_sweep`, `compare_nebius_nvidia_fleet`, `generate_quarantine_runbook`）に対し、本格的な **マルチターン `tool_choice: "auto"` 関数呼出ループ**を実行。
+  - 独立した **数値グラウンディングクリティック**（`verify_numeric_grounding`）が回答中の `tok/s` 記述を実測ルーフライン範囲と照合し、根拠のない数値があれば自動で再生成ターンを要求。
+- **マルチモーダル視覚診断（`nvidia/nemotron-3.5-super-vl-120b-a12b`）**:
+  - Grafana / DCGM / `nvidia-smi` / Slurm の PNG/JPEG/WEBP スクリーンショットをドラッグ＆ドロップ・ファイル選択・`Ctrl+V` 貼付で受付（`POST /api/analyze/vision`）。
+  - `nvidia/nemotron-3.5-super-vl-120b-a12b` で GPU 異常を抽出し、HGX ゲートシナリオおよび Slurm/Kubernetes 隔離ランブックへ直接連携（`NEBIUS_API_KEY` 未設定時はローカル PNG ヘッダ事前検証を実施）。
+- **両対数物理ルーフライン、バッチスイープ（`B=1..128`）& Nebius フリートパレート表（`rooflineops/roofline.py`）**:
+  - **12 種の NVIDIA GPU**（`B200 SXM`..`RTX 4060 Ti`）と **7 種のオープンウェイト LLM プリセット**（`Nemotron-3-Super-120B (12B Active MoE)`・`Nemotron-3-Ultra-550B` 含む）の公式仕様をモデル化。
+  - インライン SVG 両対数ルーフライン図（`FLOP/B` 対 `TFLOPS`）、`TTFT / TPOT` SLO を満たす最適同時実行バッチ `B*` 探索、Nebius AI Cloud 5 ティア（`8x B200`..`8x L40S`）の `$/1M` 出力トークン最適パレート比較表を提供。
+- **カーネルフォレンジクス、6 種本番ランブック & 7 ツール MCP サーバ（`xid_parser.py`, `mcp_server.py`）**:
+  - **17 種の Hopper/Blackwell `dmesg` NVRM Xid コード**（`13`–`149`）、`nvidia-smi -q -x` XML、`nccl-tests` `all_reduce_perf` `busbw` を自動解析。
+  - **Slurm**、**Kubernetes**、**DCGM / IB**、**Prometheus DCGM YAML**、**Slurm Prolog**、**K8s Node Problem Detector JSON** の 6 種ランブックを即時出力。
+  - `stdio` 経由で **7 種の JSON-RPC 2.0 MCP ツール**（`audit_gpu_node`, `parse_xid_dmesg`, `parse_nvidia_smi_xml`, `parse_nccl_busbw`, `simulate_llm_roofline`, `analyze_dashboard_screenshot`, `diagnose_cluster`）を公開。
+
+---
+
+## ディレクトリ構成
+
+```text
+nebius-rooflineops-agent/
+├── rooflineops/
+│   ├── gpu_gate.py          # 19項目 nvidia-smi ゲート・ctypes CUDA プローブ・cgroup・HGX レーダー
+│   ├── roofline.py          # 12 GPU 物理ルーフライン・VRAM 予算・B=1..128 スイープ・Nebius パレート
+│   ├── xid_parser.py        # 17 Xid デコーダ・XML 解析・NCCL busbw・6 種ランブック
+│   ├── nebius_client.py     # 3 ティア Nemotron 3 ツールループ・物理クリティック & Nemotron-3.5-VL
+│   ├── agent.py             # 5 段階自律 SRE パイプライン・SHA-256 レシート・復旧検証
+│   ├── mcp_server.py        # 7 ツール JSON-RPC 2.0 MCP サーバ（stdio）
+│   ├── server.py            # 依存ゼロ ThreadingHTTPServer REST・Web コンソール
+│   └── static/              # デュアルテーマ（Instrument / Cockpit）・明暗切替・⌘K SRE 画面
+├── tests/test_rooflineops.py # 単体・マルチターンツール/クリティック・VL・MCP・HTTP テスト 12 件
+├── Dockerfile
+├── render.yaml
+└── pyproject.toml
+```
 
 ---
 
 ## クイックスタート
 
 ```bash
-# 1. ユニット・Nemotron 3 ルーター・復旧検証・バッチスイープ・パレート・Xid/XML/NCCL・MCP 6 ツール・HTTP E2E テスト（10/10 テスト）
+# 1. 全 12 件の単体・フォレンジクス・マルチターンツール/クリティック・VL・MCP・HTTP テストを実行
 python -m unittest discover -s tests -v
 
-# 2. 任意：Nebius Token Factory 上で 3 ティア NVIDIA Nemotron 3 推論を有効化
+# 2. （任意）Nebius Token Factory キーを設定してライブ NVIDIA Nemotron 3 & 3.5-VL を有効化
 export NEBIUS_API_KEY="your_nebius_token_factory_key"
+export NEBIUS_BASE_URL="https://api.tokenfactory.nebius.com/v1"
 
-# 3. ROOFLINEOPS Web 計器コンソールを起動
+# 3. Web コンソールを起動（http://127.0.0.1:8788）
 python -m rooflineops.server --host 127.0.0.1 --port 8788 --open
 
-# 4. または 6 ツール stdio MCP サーバーとして起動
+# 4. 7 ツール stdio JSON-RPC MCP サーバを起動
 python -m rooflineops.mcp_server
 ```
+
+### Docker / クラウドデプロイ
+
+```bash
+docker build -t rooflineops .
+docker run -p 8788:8788 -e PORT=8788 -e NEBIUS_API_KEY="$NEBIUS_API_KEY" rooflineops
+```
+
+同梱の [`render.yaml`](render.yaml) によりワンクリック公開可能です（ヘルスチェック: `GET /api/health`）。
 
 ---
 
 ## 検証結果
 
-Python 3.12 ローカル環境にて検証済み（`python -m unittest discover -s tests -v`）：
-- **`10/10` テスト合格（警告 0 件）**：正常 HGX H200（`100.0%` Goodput・`$0/day`・`NANO -82%`）、GPU 5 熱ストラグラー（`SUPER -54%`・`z > 2σ`・`Latency SLO PASS`）、`dmesg` Xid 79 `FATAL_RMA`（`ULTRA` 昇格・`0.0%` Goodput）、`nvidia-smi -q -x` XML、`nccl-tests` `busbw`＋Prometheus YAML＋Slurm Prolog＋K8s NPD JSON、SHA-256 検証レシート＋閉ループ復旧＋`B=1..128` バッチスイープ＋5 構成 Nebius NVIDIA パレート比較表、`cgroup` OOM＋KV 処方、6 ツール MCP JSON-RPC、HTTP E2E を確認。
-- **ブラウザ視覚検証**：`1440×900`・`1280×900` にてデュアルスキン、両極性、GPU 5 → NCCL クロスジャンプ、Prometheus YAML タブ、`⌘K` コマンドパレットすべてコンソールエラー `0 件`・水平オーバーフロー `0 件`を確認。
+- `python -m unittest discover -s tests -v`: **`12/12` PASS**（正常 8× H200 HGX ゲート、GPU5 `+2.47σ` サイレントストラグラー分離、Xid 63/74/79 `FATAL_RMA` デコード、`nvidia-smi` XML 監査、Docker `cgroup` OOM 是正、マルチターン `tool_choice: "auto"` Nemotron ツール呼出とハルシネーションクリティック再生成検証、`nvidia/nemotron-3.5-super-vl-120b-a12b` 画面診断、7 ツール MCP JSON-RPC、閉ループ復旧レシート、バッチスイープ `B*`、5 ティア Nebius パレート表、HTTP E2E）。
 
 ## ライセンス
 
-MIT License — 詳細は [LICENSE](LICENSE) を参照してください。
+MIT License — [`LICENSE`](LICENSE) を参照。

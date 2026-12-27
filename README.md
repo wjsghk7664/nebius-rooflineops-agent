@@ -1,71 +1,94 @@
-[English](README.md) | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
+English | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
-# ROOFLINEOPS v4
+# ROOFLINEOPS
 
-**Autonomous NVIDIA HGX 8-GPU Hardware Gate, Straggler Radar, Goodput & Fleet Blast-Radius Engine, Evidence-First SHA-256 Recovery Loop, Batch-Sweep Roofline & 3-Tier NVIDIA Nemotron 3 SRE Agent on Nebius Token Factory**
+**5-Second NVIDIA HGX Hardware Gate, Log-Log Physical Roofline Engine & Multi-Turn Nemotron 3 / 3.5-VL SRE Agent on Nebius Token Factory**  
+Built for the **Nebius AI Builder Hackathon** (*Main Track* + *Best Use of NVIDIA Special Prize*).
 
-Built for the **Nebius AI Builder Hackathon** (*Main Track + Best Use of NVIDIA Special Prize*).
-
----
-
-## The Problem
-
-Deploying large open-weight LLMs (**NVIDIA Nemotron 3 Nano 30B-A3B**, **Nemotron 3 Super 120B-A12B**, **Nemotron 3 Ultra 550B**) onto multi-GPU cloud clusters fails in two expensive ways before serving a single token:
-1. **Silent Hardware & Straggler Defects**: Hidden TDP power caps, thermal throttling on a single HGX GPU dragging down all 8 ranks during synchronous NCCL All-Reduce (`>2σ` stragglers burning **20–30%+ Cluster Goodput**), NVLink CRC errors, Hopper/Blackwell NVRM Xid faults (`Xid 63/74/79/119/149`), PCIe lane downgrades (`Gen5 x16 → Gen3 x4`), and Docker `cgroup` RAM traps (`Exit 137`).
-2. **VRAM, Latency SLO & Bandwidth Mis-Sizing**: Underestimating GQA KV cache expansion at 32K–128K context or sizing clusters by peak TFLOPS instead of physical memory bandwidth (`GB/s`), interactive `TTFT / TPOT` SLO envelopes, and `$/1M output tokens`.
-
-**ROOFLINEOPS v4** executes a 5-second NVIDIA HGX hardware gate, isolates silent stragglers and kernel Xid / NCCL `busbw` faults, quantifies **Cluster Goodput % & 64-GPU Fleet Blast Radius (`$/day`)**, verifies drain-and-replace recovery with a **SHA-256 Evidence Receipt**, emits copy-paste **Slurm / Kubernetes / DCGM / Prometheus / Slurm Prolog / K8s NPD** auto-healing configs, and routes SRE synthesis across a **3-Tier NVIDIA Nemotron 3 Router (`Nano` / `Super` / `Ultra`) on Nebius Token Factory** — accessible via a Dual-Skin Web Instrument (**ROOFLINE ATELIER — Skin 01 `ATELIER SILICON` + Skin 03 `SUB-ZERO PRECISION`**), CLI, and **6-Tool `stdio` MCP Server**.
+> Zero external runtime dependencies (pure Python 3.12 standard library). Combines direct CUDA Driver API (`ctypes`) bandwidth probing, 8-GPU HGX straggler detection, Hopper/Blackwell kernel forensics, log-log physical roofline equations, a **real multi-turn `tool_choice: "auto"` NVIDIA Nemotron 3 agent loop with an anti-hallucination physics critic**, **`nvidia/nemotron-3.5-super-vl-120b-a12b` multimodal screenshot diagnostics**, and a **7-tool `stdio` MCP Server**.
 
 ---
 
-## Key Capabilities
+## Core Capabilities
 
-1. **5-Second NVIDIA HGX 8-GPU Hardware Gate, Click-to-Inspect Baseboard & Straggler Radar (`rooflineops/gpu_gate.py`)**
-   - Audits all 8 GPUs on an HGX SXM baseboard (`power.limit`, idle draw, SM clocks, thermal throttle flags, PCIe gen/width, ECC DBE, NVLink CRC, Linux `cgroup` RAM, and per-rank NCCL step-time $z$-score `>2σ`).
-   - Clicking any GPU tile reveals per-GPU `DCGM_FI_DEV_*` telemetry, a 1-click `dcgmi diag -r 2 -i <idx>` copy button, and a direct cross-tab jump into the **NCCL `busbw` Fabric Auditor** on straggler GPUs.
-   - Zero-dependency **CUDA Driver API (`ctypes` → `libcuda.so.1` / `nvcuda.dll`)** pinned `H2D`/`D2H`/`D2D` bandwidth probe + deterministic **Fault Injection Scenarios** for GPU-less evaluation.
-2. **3-Tier NVIDIA Nemotron 3 Agentic Router on Nebius Token Factory (`rooflineops/nebius_client.py`, `rooflineops/agent.py`)**
-   - Dynamically routes SRE synthesis across `https://api.tokenfactory.nebius.com/v1/chat/completions` (controlled via `NEBIUS_API_KEY`, zero hardcoded secrets, deterministic physics fallback offline):
-     - **`NANO`** (`nvidia/nemotron-3-nano-30b-a3b`): Clean node verification (`82%` token cost savings vs Ultra-always).
-     - **`SUPER`** (`nvidia/nemotron-3-super-120b-a12b`): Single-node straggler, throttle, or VRAM RCA (`54%` token cost savings).
-     - **`ULTRA`** (`nvidia/Nemotron-3-Ultra-550B`): Escalated exclusively on `FATAL_RMA` (Xid 48/64/79/95/149) or multi-node blast-radius quarantine (`>8 GPUs`).
-   - Displays a live 5-step tool latency trace (`hgx_gate` → `roofline_math` → `nemotron_router` → `token_factory` → `physics_receipt`) with an **Independent SHA-256 Physics Verification Receipt (`VERIFIED_DEPLOY` / `REFUSE_DEPLOY`)** and 1-click **Closed-Loop Drain & Replacement Verification** proving Goodput recovery (`77.1% → 100.0%`, `+$1,231/day`).
-3. **Real `dmesg` NVRM Xid Decoder, `nvidia-smi -q -x` XML Parser & `nccl-tests` `busbw` Auditor (`rooflineops/xid_parser.py`)**
-   - Decodes Hopper/Blackwell kernel Xid logs (`Xid 13..149`), raw `nvidia-smi -q -x` XML dumps, and `all_reduce_perf` `busbw` tables against NVLink 4.0/5.0 line-rate ceilings.
-   - Generates production **Slurm DRAIN**, **Kubernetes cordon/taint**, **DCGM/InfiniBand**, **Prometheus `DCGM_FI_DEV_*` Alerting YAML**, **`slurm-gpu-gate-prolog.sh`**, and **Kubernetes Node Problem Detector (NPD) JSON** runbooks.
-4. **Log-Log Roofline Batch Sweep (`B=1..128`), `TTFT / TPOT` SLO & Nebius NVIDIA Fleet Pareto Matrix (`rooflineops/roofline.py`)**
-   - Verified official NVIDIA specs across `12` architectures (`B200 SXM` through `RTX 4060 Ti`).
-   - Plots a dynamic CSS-token **Tufte Log-Log SVG Roofline** with connected **Batch-Sweep Trajectory (`B=1..128`) & Optimal SLO Batch `B*`**, exact VRAM partition, interactive `TTFT (ms)` / `TPOT (ms/tok)` SLO check, **Cluster Goodput %**, **64-GPU Blast Radius (`$/day`)**, and a **5-Tier Nebius NVIDIA Fleet Right-Sizing Table** (`8x B200`, `8x H200`, `4x H200`, `8x H100`, `8x L40S`) flagging the `PARETO OPTIMAL` configuration.
-5. **6-Tool JSON-RPC 2.0 `stdio` MCP Server (`rooflineops/mcp_server.py`) & Dual-Skin Web Instrument**
-   - Exposes `audit_gpu_node`, `parse_xid_dmesg`, `parse_nvidia_smi_xml`, `parse_nccl_busbw`, `simulate_llm_roofline`, and `diagnose_cluster` over `stdio` MCP.
-   - Ships with **01 `ATELIER SILICON`** default, live **03 `SUB-ZERO PRECISION`** cockpit toggle, **Dark/Light OKLCH polarity**, and **`⌘K` / `Ctrl+K`** SRE Command Palette.
+- **5-Second NVIDIA HGX Hardware Gate & Straggler Radar (`rooflineops/gpu_gate.py`)**:
+  - Audits 19 live `nvidia-smi` telemetry fields (`power.limit` vs `power.default_limit`, idle draw, SM clocks, 4 active throttle reasons, PCIe gen/width).
+  - Runs a zero-dependency **CUDA Driver API (`ctypes` → `libcuda.so.1` / `nvcuda.dll`)** pinned `128 MB` `H2D` / `D2H` / `D2D` micro-probe and checks Linux `cgroup` RAM caps (`/sys/fs/cgroup/memory.max` vs `/proc/meminfo`).
+  - Isolates zero-Xid thermal stragglers across 8-GPU HGX baseboards via peer-normalized NCCL step-time z-scores (`z > 2.0σ`, e.g., GPU5 at `84°C`, `1410 MHz`, `184.6 ms`, `+2.47σ`), alongside `HBM ECC DBE`, `NVLink CRC`, and `InfiniBand SymbolErrorCounter`.
+  - Quantifies **Cluster Goodput %** and **64-GPU Fleet Blast Radius (`$/day`)**, emitting a **SHA-256 Physics Verification Receipt** (`VERIFIED_DEPLOY` / `REFUSE_DEPLOY`) and supporting 1-click **Closed-Loop Drain & Replacement Recovery** verification (`77.1% → 100.0%` Goodput, `+$1,231/day` recovered).
+- **Multi-Tier NVIDIA Nemotron 3 Tool-Calling Loop & Anti-Hallucination Critic (`rooflineops/nebius_client.py`, `agent.py`)**:
+  - Routes triage across **3 NVIDIA Nemotron 3 tiers** on Nebius Token Factory (`https://api.tokenfactory.nebius.com/v1`):
+    - `NANO` (`nvidia/nemotron-3-nano-30b-a3b`, `-82%` token cost vs Ultra) for clean gate confirmations
+    - `SUPER` (`nvidia/nemotron-3-super-120b-a12b`, `-54%` token cost) for single-node straggler/throttle/VRAM RCA
+    - `ULTRA` (`nvidia/Nemotron-3-Ultra-550B`) for `FATAL_RMA` or multi-node blast-radius quarantine
+  - Executes a genuine **multi-turn `tool_choice: "auto"` function-calling loop** over 5 deterministic SRE tools (`audit_gpu_node`, `simulate_llm_roofline`, `simulate_batch_sweep`, `compare_nebius_nvidia_fleet`, `generate_quarantine_runbook`).
+  - Applies an **Independent Numeric Grounding Critic** (`verify_numeric_grounding`) that checks claimed `tok/s` values against measured roofline bounds and triggers a corrective turn if any ungrounded number appears.
+- **Multimodal Visual Diagnostics (`nvidia/nemotron-3.5-super-vl-120b-a12b`)**:
+  - Accepts Grafana, DCGM, `nvidia-smi`, or Slurm PNG/JPEG/WEBP screenshots via drag-and-drop, file upload, or `Ctrl+V` clipboard paste (`POST /api/analyze/vision`).
+  - Extracts GPU anomalies with `nvidia/nemotron-3.5-super-vl-120b-a12b`, maps them directly to the HGX triage pipeline, and generates Slurm/Kubernetes quarantine runbooks (with clean local PNG header preflight when `NEBIUS_API_KEY` is unset).
+- **Log-Log Physical Roofline, Batch Sweep (`B=1..128`) & Nebius Fleet Pareto Matrix (`rooflineops/roofline.py`)**:
+  - Models official specs for **12 NVIDIA GPUs** (`B200 SXM`, `H200 SXM`, `H100 SXM`, `H100 PCIe`, `L40S`, `A100 SXM`, `RTX 5090`, `RTX 4090`, `RTX 3090`, `V100 SXM2`, `RTX 5060 Ti`, `RTX 4060 Ti`) and **7 open-weight LLM presets** (including `Nemotron-3-Super-120B (12B Active MoE)` and `Nemotron-3-Ultra-550B (48B Active MoE)`).
+  - Plots an inline SVG log-log Roofline chart (`FLOP/B` vs `TFLOPS`), sweeps batch sizes `1..128` to locate optimal SLO-passing concurrency `B*`, evaluates `TTFT / TPOT` interactive SLOs, and ranks 5 Nebius AI Cloud NVIDIA GPU tiers (`8x B200`..`8x L40S`) by Pareto-optimal `$/1M` output tokens.
+- **Kernel Forensics, 6-Tab Production Runbooks & 7-Tool MCP Server (`xid_parser.py`, `mcp_server.py`)**:
+  - Decodes **17 Hopper/Blackwell `dmesg` NVRM Xid codes** (`13`–`149`), parses `nvidia-smi -q -x` XML dumps, and audits `nccl-tests` `all_reduce_perf` `busbw` against NVLink 4.0/5.0 line rate.
+  - Generates copy-ready **Slurm**, **Kubernetes**, **DCGM / IB**, **Prometheus DCGM YAML**, **Slurm Prolog**, and **Kubernetes Node Problem Detector JSON** artifacts.
+  - Exposes **7 JSON-RPC 2.0 MCP tools** over `stdio`: `audit_gpu_node`, `parse_xid_dmesg`, `parse_nvidia_smi_xml`, `parse_nccl_busbw`, `simulate_llm_roofline`, `analyze_dashboard_screenshot`, and `diagnose_cluster`.
+
+---
+
+## Project Layout
+
+```text
+nebius-rooflineops-agent/
+├── rooflineops/
+│   ├── gpu_gate.py          # 19-field nvidia-smi gate, ctypes CUDA probe, cgroup check, HGX radar
+│   ├── roofline.py          # 12-GPU physical roofline, VRAM budget, B=1..128 sweep, Nebius Pareto
+│   ├── xid_parser.py        # 17-rule Xid decoder, nvidia-smi XML parser, NCCL busbw, 6 runbooks
+│   ├── nebius_client.py     # Multi-tier Nemotron 3 tool loop, grounding critic & Nemotron-3.5-VL
+│   ├── agent.py             # 5-stage autonomous SRE pipeline, SHA-256 receipt & recovery loop
+│   ├── mcp_server.py        # 7-tool JSON-RPC 2.0 MCP server (stdio)
+│   ├── server.py            # Zero-dependency ThreadingHTTPServer REST & web console
+│   └── static/              # Dual-theme (Instrument / Cockpit), Dark/Light, ⌘K SRE Workbench
+├── tests/test_rooflineops.py # 12 deterministic unit, multi-turn tool/critic, VL, MCP & HTTP tests
+├── Dockerfile
+├── render.yaml
+└── pyproject.toml
+```
 
 ---
 
 ## Quick Start
 
 ```bash
-# 1. Run unit, Nemotron 3 router, Recovery Receipt, Batch Sweep, Fleet Pareto, Xid/XML/NCCL, MCP 6-tool & HTTP E2E tests (10/10 tests)
+# 1. Run all 12 unit, forensics, multi-turn Nemotron tool/critic, VL, MCP & HTTP E2E tests
 python -m unittest discover -s tests -v
 
-# 2. Optional: enable live 3-tier NVIDIA Nemotron 3 reasoning on Nebius Token Factory
+# 2. (Optional) Export Nebius Token Factory key for live NVIDIA Nemotron 3 & 3.5-VL execution
 export NEBIUS_API_KEY="your_nebius_token_factory_key"
+export NEBIUS_BASE_URL="https://api.tokenfactory.nebius.com/v1"
 
-# 3. Launch the ROOFLINEOPS Web Instrument
+# 3. Launch the web console (opens http://127.0.0.1:8788)
 python -m rooflineops.server --host 127.0.0.1 --port 8788 --open
 
-# 4. Or run as a 6-tool stdio MCP server
+# 4. Run the 7-tool JSON-RPC MCP server over stdio
 python -m rooflineops.mcp_server
 ```
+
+### Docker / Cloud Deployment
+
+```bash
+docker build -t rooflineops .
+docker run -p 8788:8788 -e PORT=8788 -e NEBIUS_API_KEY="$NEBIUS_API_KEY" rooflineops
+```
+
+Or deploy directly via the included [`render.yaml`](render.yaml) Blueprint (health check at `GET /api/health`).
 
 ---
 
 ## Verification
 
-Verified locally on Python 3.12 (`python -m unittest discover -s tests -v`):
-- **`10/10` tests passing (0 warnings)**: Healthy HGX H200 gate (`100.0%` Goodput, `$0/day`, `NANO -82%`), GPU 5 thermal straggler (`SUPER -54%`, `z > 2σ`, `Latency SLO PASS`), `dmesg` Xid 79 `FATAL_RMA` (`ULTRA` escalation, `0.0%` Goodput), `nvidia-smi -q -x` XML parser, `nccl-tests` `busbw` auditor + Prometheus YAML + Slurm Prolog + K8s NPD JSON, SHA-256 verification receipt + closed-loop recovery + `B=1..128` batch sweep + 5-tier Nebius NVIDIA Pareto fleet matrix, `cgroup` OOM trap + KV remediation, 6-tool MCP JSON-RPC, and HTTP E2E.
-- **Browser QA**: Verified at `1440×900` and `1280×900` across `01 ATELIER SILICON` & `03 SUB-ZERO PRECISION` skins, Dark & Light polarities, GPU 5 → NCCL cross-tab jump, Prometheus YAML tab, and `⌘K` Command Palette with `0` console errors and `0` horizontal overflow.
+- `python -m unittest discover -s tests -v`: **`12/12` PASS** (healthy 8× H200 HGX gate, silent GPU5 `+2.47σ` straggler isolation, Xid 63/74/79 `FATAL_RMA` decoding, `nvidia-smi` XML audit, Docker `cgroup` OOM remediation, multi-turn `tool_choice: "auto"` Nemotron tool execution + anti-hallucination critic re-prompt verification, `nvidia/nemotron-3.5-super-vl-120b-a12b` multimodal screenshot diagnostics, 7-tool MCP JSON-RPC, closed-loop recovery receipt, batch sweep `B*`, 5-tier Nebius Pareto matrix, and live HTTP E2E).
 
 ## License
 
-MIT License — see [LICENSE](LICENSE).
+MIT License — see [`LICENSE`](LICENSE).

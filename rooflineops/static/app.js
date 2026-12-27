@@ -2,6 +2,7 @@ let CATALOG = null;
 let LAST_TRIAGE = null;
 let ACTIVE_RB = "slurm";
 let SELECTED_GPU_IDX = 0;
+let VL_IMAGE_DATA_URL = "";
 let TOAST_TIMER = null;
 
 const $ = (id) => document.getElementById(id);
@@ -40,8 +41,8 @@ function setSkin(sig) {
   });
   $("skinSubtitle").textContent =
     sig === "subzero"
-      ? "SUB-ZERO PRECISION · v2.0 COCKPIT"
-      : "ATELIER SILICON · v2.0 SRE INSTRUMENT";
+      ? "MINERAL COCKPIT · SRE CONSOLE"
+      : "NVIDIA HGX SRE INSTRUMENT";
 }
 
 function toggleMode() {
@@ -259,13 +260,14 @@ function renderTriage(d) {
   };
   $("traceList").innerHTML = d.agent_trace
     .map((t) => {
-      const badge = t.verdict || (t.mode === "nebius_token_factory_live" ? "LIVE" : "PHYSICS");
+      const badge = t.verdict || (t.mode === "nebius_token_factory_live" ? `LIVE (${t.tool_calls || 0}T)` : "PHYSICS");
       const lat = t.latency_ms !== undefined ? `${t.latency_ms}ms` : "";
       const shortTool = SHORT_TOOLS[t.tool] || t.tool;
       return `<div class="t-row"><span title="${t.tool}">${t.step}. ${shortTool}</span><strong>${badge}${lat ? " · " + lat : ""}</strong></div>`;
     })
     .join("");
-  $("nemotronMode").textContent = `${d.nebius_inference.mode} · ${d.nebius_inference.model}`;
+  const criticTag = d.nebius_inference.critic_status ? ` · ${d.nebius_inference.critic_status}` : "";
+  $("nemotronMode").textContent = `${d.nebius_inference.mode} · ${d.nebius_inference.model}${criticTag}`;
   $("sreReport").textContent = d.sre_report_markdown;
   renderRunbook();
 
@@ -339,6 +341,84 @@ async function auditNccl() {
       <div style="margin-top:4px;color:var(--ink-2);">${out.finding}</div>
     </div>
   `;
+}
+
+function setVlImage(dataUrl) {
+  VL_IMAGE_DATA_URL = dataUrl;
+  $("vlPreview").src = dataUrl;
+  $("vlPreview").classList.remove("hidden");
+  $("vlPlaceholder").classList.add("hidden");
+}
+
+function generateSampleDcgmChartPng() {
+  const cv = document.createElement("canvas");
+  cv.width = 520;
+  cv.height = 176;
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#181715";
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = "#e8e4dc";
+  ctx.font = "600 11px monospace";
+  ctx.fillText("DCGM GRAFANA // nebius-h200-hgx-04 — GPU Temp (C) & NCCL Step (ms)", 14, 22);
+
+  const temps = [55, 56, 55, 56, 55, 84, 55, 56];
+  const steps = [142, 142.5, 142, 142.5, 142, 184.6, 142, 142.5];
+  temps.forEach((t, i) => {
+    const x = 18 + i * 62;
+    const h = Math.round((t / 95) * 96);
+    const y = 140 - h;
+    ctx.fillStyle = i === 5 ? "#f06428" : "#4ea885";
+    ctx.fillRect(x, y, 42, h);
+    ctx.fillStyle = "#e8e4dc";
+    ctx.font = "600 10px monospace";
+    ctx.fillText(`GPU${i}`, x + 6, 156);
+    ctx.fillText(`${t}C`, x + 9, y - 5);
+    if (i === 5) {
+      ctx.fillStyle = "#f06428";
+      ctx.fillText(`${steps[i]}ms (+2.47s)`, x - 16, 40);
+    }
+  });
+  return cv.toDataURL("image/png");
+}
+
+async function runVisualAnalysis() {
+  if (!VL_IMAGE_DATA_URL) {
+    setVlImage(generateSampleDcgmChartPng());
+    if (!$("vlNoteInput").value.trim()) {
+      $("vlNoteInput").value = "GPU5 thermal 84C / 1410MHz straggler dragging NCCL step to 184.6ms on nebius-h200-hgx-04";
+    }
+  }
+  $("btnRunVl").disabled = true;
+  try {
+    const out = await api("/api/analyze/vision", "POST", {
+      image_data_url: VL_IMAGE_DATA_URL,
+      context_note: $("vlNoteInput").value.trim(),
+      node_name: LAST_TRIAGE?.hardware_audit?.node_name || "nebius-h200-hgx-04",
+    });
+    const cls = out.severity === "FATAL_RMA" ? "FATAL_RMA" : "";
+    const anomHtml = (out.anomalies || []).map((a) => `<div style="margin-top:4px;color:var(--ink-2);">• ${a}</div>`).join("");
+    $("vlOut").innerHTML = `
+      <div class="xid-row ${cls}">
+        <strong>${out.severity} · ${out.model} (${out.mode})</strong>
+        <div style="margin-top:4px;color:var(--ink-1);">${out.summary}</div>
+        ${anomHtml}
+        <div style="margin-top:8px;">
+          <button id="btnApplyVlScenario" class="btn-sm btn-accent">Load Detected Scenario (${out.recommended_scenario}) → Tab 01</button>
+        </div>
+      </div>
+      <pre>${out.runbook.slurm}</pre>
+    `;
+    $("btnApplyVlScenario").onclick = () => {
+      $("scenarioSel").value = out.recommended_scenario;
+      switchTab("hgx");
+      runTriage();
+      showToast(`Applied Nemotron-3.5-Super-VL scenario: ${out.recommended_scenario}`);
+    };
+  } catch (err) {
+    $("vlOut").innerHTML = `<div class="fault-item">Vision Audit Error: ${err.message}</div>`;
+  } finally {
+    $("btnRunVl").disabled = false;
+  }
 }
 
 async function runTriage() {
@@ -418,13 +498,14 @@ function buildCommands(query) {
   const q = query.trim().toLowerCase();
   const base = [
     { label: "Execute 5-Sec Hardware Gate & Roofline Triage", hint: "RUN", run: runTriage },
-    { label: "Switch Skin → 01 ATELIER SILICON (Hardware Instrument)", hint: "SKIN", run: () => setSkin("silicon") },
-    { label: "Switch Skin → 03 SUB-ZERO PRECISION (Pitch Mineral Cockpit)", hint: "SKIN", run: () => setSkin("subzero") },
-    { label: "Toggle Dark / Light OKLCH Polarity", hint: "MODE", run: toggleMode },
+    { label: "Switch Console Theme → Hardware Instrument", hint: "THEME", run: () => setSkin("silicon") },
+    { label: "Switch Console Theme → Mineral Cockpit", hint: "THEME", run: () => setSkin("subzero") },
+    { label: "Toggle Dark / Light Polarity", hint: "MODE", run: toggleMode },
     { label: "Copy Active Quarantine Runbook", hint: "COPY", run: () => $("btnCopyRb").click() },
+    { label: "Run Nemotron-3.5-Super-VL Screenshot Diagnostics", hint: "VL", run: () => { switchTab("forensics"); runVisualAnalysis(); } },
     { label: "Jump → 01 HGX 8-GPU Baseboard & Straggler Radar", hint: "TAB", run: () => switchTab("hgx") },
     { label: "Jump → 02 Log-Log Physical Roofline & VRAM Budget", hint: "TAB", run: () => switchTab("roofline") },
-    { label: "Jump → 03 dmesg Xid & nvidia-smi XML Forensics", hint: "TAB", run: () => switchTab("forensics") },
+    { label: "Jump → 03 dmesg Xid, XML, NCCL & VL Forensics", hint: "TAB", run: () => switchTab("forensics") },
   ];
   const scCmds = (CATALOG?.scenarios || []).map((s) => ({
     label: `Scenario → ${s.label}`,
@@ -563,6 +644,47 @@ async function init() {
   $("btnParseDmesg").onclick = decodeDmesg;
   $("btnParseXml").onclick = auditXml;
   $("btnParseNccl").onclick = auditNccl;
+
+  $("btnVlBrowse").onclick = () => $("vlFileInput").click();
+  $("vlFileInput").onchange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setVlImage(String(reader.result || ""));
+    reader.readAsDataURL(file);
+  };
+  $("vlDropzone").ondragover = (e) => {
+    e.preventDefault();
+    $("vlDropzone").classList.add("drag-over");
+  };
+  $("vlDropzone").ondragleave = () => $("vlDropzone").classList.remove("drag-over");
+  $("vlDropzone").ondrop = (e) => {
+    e.preventDefault();
+    $("vlDropzone").classList.remove("drag-over");
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setVlImage(String(reader.result || ""));
+    reader.readAsDataURL(file);
+  };
+  window.addEventListener("paste", (e) => {
+    const item = Array.from(e.clipboardData?.items || []).find((it) => it.type.startsWith("image/"));
+    if (!item) return;
+    const file = item.getAsFile();
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      setVlImage(String(reader.result || ""));
+      showToast("Pasted screenshot into 03D Nemotron-3.5-Super-VL Diagnostics.");
+    };
+    reader.readAsDataURL(file);
+  });
+  $("btnSampleVlPng").onclick = () => {
+    setVlImage(generateSampleDcgmChartPng());
+    $("vlNoteInput").value = "GPU5 thermal 84C / 1410MHz straggler dragging NCCL step to 184.6ms on nebius-h200-hgx-04";
+    showToast("Generated sample DCGM thermal chart PNG.");
+  };
+  $("btnRunVl").onclick = runVisualAnalysis;
 
   window.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {

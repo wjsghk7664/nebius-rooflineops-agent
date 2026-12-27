@@ -17,17 +17,17 @@
       <span class="tag-brand">01 // NEBIUS × NVIDIA</span>
       <div class="title-stack">
         <h1>ROOFLINEOPS</h1>
-        <span class="ver-chip" id="skinSubtitle">ATELIER SILICON · v2.0 SRE INSTRUMENT</span>
+        <span class="ver-chip" id="skinSubtitle">NVIDIA HGX SRE INSTRUMENT</span>
       </div>
     </div>
 
     <div class="tb-right">
-      <div class="skin-switch" role="tablist" aria-label="Console Skin">
+      <div class="skin-switch" role="tablist" aria-label="Console Theme">
         <button class="skin-btn active" data-set-sig="silicon" role="tab" aria-selected="true">
-          <span class="dot-silicon"></span>01 SILICON
+          <span class="dot-silicon"></span>INSTRUMENT
         </button>
         <button class="skin-btn" data-set-sig="subzero" role="tab" aria-selected="false">
-          <span class="dot-subzero"></span>03 SUB-ZERO
+          <span class="dot-subzero"></span>COCKPIT
         </button>
       </div>
       <button id="btnModeToggle" class="ctrl-chip" title="Toggle Dark / Light Polarity">DARK</button>
@@ -43,7 +43,7 @@
       <button class="nav-tab" data-tab="forensics"><span class="coord">03 //</span> dmesg Xid &amp; nvidia-smi XML Forensics</button>
     </div>
     <div class="nav-right">
-      <span class="nav-meta">MCP STDIO · 6 TOOLS</span>
+      <span class="nav-meta">MCP STDIO · 7 TOOLS · MULTI-TURN NEMOTRON</span>
       <button id="btnCmdOpen" class="ctrl-chip" title="Open SRE Command Palette">CMD <kbd>⌘K</kbd></button>
     </div>
   </nav>
@@ -267,16 +267,38 @@
           </div>
         </div>
 
-        <div class="panel">
-          <div class="panel-head">
-            <span class="micro"><span class="coord">03C //</span> NCCL ALL_REDUCE_PERF BUSBW FABRIC AUDITOR (NVLINK 4.0 / 5.0 LINE RATE)</span>
-            <div class="btn-row">
-              <button id="btnLoadNccl" class="btn-sm">Load H200 NCCL Sample</button>
-              <button id="btnParseNccl" class="btn-sm btn-accent">Audit busbw</button>
+        <div class="split-2">
+          <div class="panel">
+            <div class="panel-head">
+              <span class="micro"><span class="coord">03C //</span> NCCL ALL_REDUCE_PERF BUSBW FABRIC AUDITOR (NVLINK 4.0 / 5.0 LINE RATE)</span>
+              <div class="btn-row">
+                <button id="btnLoadNccl" class="btn-sm">Load H200 NCCL Sample</button>
+                <button id="btnParseNccl" class="btn-sm btn-accent">Audit busbw</button>
+              </div>
             </div>
+            <textarea id="ncclInput" rows="6" spellcheck="false"></textarea>
+            <div id="ncclOut" class="forensics-out"></div>
           </div>
-          <textarea id="ncclInput" rows="5" spellcheck="false"></textarea>
-          <div id="ncclOut" class="forensics-out"></div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <span class="micro"><span class="coord">03D //</span> NEMOTRON-3.5-SUPER-VL VISUAL DIAGNOSTICS (GRAFANA / DCGM PNG)</span>
+              <div class="btn-row">
+                <button id="btnSampleVlPng" class="btn-sm">Load Sample DCGM Chart</button>
+                <button id="btnRunVl" class="btn-sm btn-accent">Analyze Screenshot</button>
+              </div>
+            </div>
+            <div id="vlDropzone" class="vl-dropzone">
+              <input id="vlFileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+              <img id="vlPreview" class="vl-preview hidden" alt="Uploaded GPU telemetry chart preview" />
+              <div id="vlPlaceholder" class="vl-placeholder">
+                <span>Drop a Grafana / DCGM / Slurm PNG here, press <kbd>Ctrl+V</kbd>, or click to upload.</span>
+                <button id="btnVlBrowse" type="button" class="btn-sm">Choose Image</button>
+              </div>
+            </div>
+            <input id="vlNoteInput" type="text" style="margin-top:8px;" placeholder="Optional context (e.g. GPU5 thermal 84C / 1410MHz straggler on nebius-h200-hgx-04)" />
+            <div id="vlOut" class="forensics-out"></div>
+          </div>
         </div>
       </div>
     </section>

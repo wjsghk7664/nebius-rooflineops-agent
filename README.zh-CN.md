@@ -1,71 +1,94 @@
-[English](README.md) | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
+[English](README.md) | [한국어](README.ko.md) | 简体中文 | [日本語](README.ja.md)
 
-# ROOFLINEOPS v4
+# ROOFLINEOPS
 
-**自主式 NVIDIA HGX 8-GPU 硬件门禁、慢节点雷达、Goodput 与爆炸半径引擎、SHA-256 闭环恢复校验、批次扫描 Roofline 与基于 Nebius Token Factory 的三层 NVIDIA Nemotron 3 SRE 智能体**
+**基于 Nebius Token Factory 的 5 秒 NVIDIA HGX 硬件准入门控、双对数物理 Roofline 引擎与多轮 Nemotron 3 / 3.5-VL SRE 智能体**  
+为 **Nebius AI Builder Hackathon**（*主赛道* + *Best Use of NVIDIA 特别奖*）打造。
 
-为 **Nebius AI Builder Hackathon** 打造（*主赛道 + Best Use of NVIDIA 特别奖*）。
-
----
-
-## 要解决的问题
-
-在多 GPU 云集群部署大型开源权重模型（**NVIDIA Nemotron 3 Nano 30B-A3B**、**Nemotron 3 Super 120B-A12B**、**Nemotron 3 Ultra 550B**）时，在输出第一个 Token 前常因两类高成本故障受挫：
-1. **静默硬件与慢节点故障**：隐藏 TDP 功耗墙、HGX 8 卡中单卡热降频拖慢全部同步 NCCL All-Reduce（`>2σ` 慢节点白白吞噬 **20–30%+ 集群 Goodput**）、NVLink CRC 错误、Hopper/Blackwell NVRM Xid 故障（`Xid 63/74/79/119/149`）、PCIe 降速（`Gen5 x16 → Gen3 x4`）与 Docker `cgroup` 内存陷阱（`Exit 137`）。
-2. **显存、时延 SLO 与带宽选型失误**：低估 32K–128K 长上下文 GQA KV Cache 膨胀，或按理论峰值 TFLOPS 而非物理显存带宽（`GB/s`）、交互式 `TTFT / TPOT` SLO 与 `每百万输出 Token 成本（$）` 评估集群规模。
-
-**ROOFLINEOPS v4** 运行 5 秒 NVIDIA HGX 硬件门禁，定位静默慢节点与内核 Xid／NCCL `busbw` 故障，量化 **集群 Goodput % 与 64-GPU 爆炸半径（`$/day`）**，通过 **SHA-256 物理校验凭证**实证隔离与替换节点恢复效果，输出 **Slurm／Kubernetes／DCGM／Prometheus／Slurm Prolog／K8s NPD** 六类生产级自愈手册，并通过 **Nebius Token Factory 三层 NVIDIA Nemotron 3 路由器（`Nano` / `Super` / `Ultra`）** 综合生成 SRE 报告——支持双皮肤 Web 仪表台（**ROOFLINE ATELIER — 皮肤 01 `ATELIER SILICON` + 皮肤 03 `SUB-ZERO PRECISION`**）、CLI 与 **6 工具 `stdio` MCP 服务器**。
+> 零外部运行时依赖（纯 Python 3.12 标准库）。集成直连 CUDA Driver API（`ctypes`）带宽探测、8-GPU HGX 慢卡雷达、Hopper/Blackwell 内核取证、双对数物理 Roofline 模型、**配备防幻觉物理校验器的真实多轮 `tool_choice: "auto"` NVIDIA Nemotron 3 工具调用循环**、**`nvidia/nemotron-3.5-super-vl-120b-a12b` 多模态截图诊断**以及 **7 工具 `stdio` MCP 服务器**。
 
 ---
 
 ## 核心能力
 
-1. **5 秒 NVIDIA HGX 8-GPU 硬件门禁、可点击基板检查器与慢节点雷达（`rooflineops/gpu_gate.py`）**
-   - 全面审计 HGX SXM 8 张 GPU（`power.limit`、空闲功耗、SM 频率、热降频标志、PCIe 代数/通道、ECC DBE、NVLink CRC、Linux `cgroup` 内存及每 Rank NCCL 步时 $z$-score `>2σ`）。
-   - 点击任意 GPU 卡片即可查看单卡 `DCGM_FI_DEV_*` 遥测、一键复制 `dcgmi diag -r 2 -i <idx>`，慢节点卡片更提供直达 **NCCL `busbw` 互联审计器**的跨标签页深链接。
-   - 零依赖 **CUDA Driver API（`ctypes` → `libcuda.so.1` / `nvcuda.dll`）** 锁页 `H2D`/`D2H`/`D2D` 实测探针 + 确定性**故障注入场景**。
-2. **Nebius Token Factory 三层 NVIDIA Nemotron 3 智能路由（`rooflineops/nebius_client.py`, `rooflineops/agent.py`）**
-   - 依据故障严重度与集群规模在 `https://api.tokenfactory.nebius.com/v1/chat/completions` 上动态路由（通过 `NEBIUS_API_KEY` 启用，零硬编码密钥，离线自动回退至物理引擎）：
-     - **`NANO`**（`nvidia/nemotron-3-nano-30b-a3b`）：健康节点快速确认（相比始终调用 Ultra 节省 `82%` Token 成本）。
-     - **`SUPER`**（`nvidia/nemotron-3-super-120b-a12b`）：单节点慢节点、降频或显存根因分析（节省 `54%` 成本）。
-     - **`ULTRA`**（`nvidia/Nemotron-3-Ultra-550B`）：仅在 `FATAL_RMA`（Xid 48/64/79/95/149）或跨节点（`>8 GPUs`）隔离时升级调用。
-   - 实时展示 5 步工具链执行轨迹（`hgx_gate` → `roofline_math` → `nemotron_router` → `token_factory` → `physics_receipt`）、**独立 SHA-256 物理校验凭证（`VERIFIED_DEPLOY` / `REFUSE_DEPLOY`）**，以及一键**闭环隔离与替换节点恢复验证**（实证 Goodput `77.1% → 100.0%`、挽回 `+$1,231/day`）。
-3. **真实 `dmesg` NVRM Xid 解码器、`nvidia-smi -q -x` XML 解析器与 `nccl-tests` `busbw` 审计器（`rooflineops/xid_parser.py`）**
-   - 解析 Hopper/Blackwell 内核 Xid 日志（`Xid 13..149`）、`nvidia-smi -q -x` XML 导出及 `all_reduce_perf` `busbw` 实测表并对照 NVLink 4.0/5.0 线速上限。
-   - 自动生成 **Slurm DRAIN**、**Kubernetes cordon/taint**、**DCGM/InfiniBand**、**Prometheus `DCGM_FI_DEV_*` 告警 YAML**、**`slurm-gpu-gate-prolog.sh`** 及 **Kubernetes Node Problem Detector（NPD）JSON** 六类自愈配置。
-4. **双对数 Roofline 批次扫描（`B=1..128`）、`TTFT / TPOT` SLO 与 Nebius NVIDIA 集群帕累托矩阵（`rooflineops/roofline.py`）**
-   - 收录 `12` 款官方 NVIDIA 架构规格（`B200 SXM` 至 `RTX 4060 Ti`）。
-   - 在跟随 CSS Token 动态换肤的 **Tufte 双对数 SVG Roofline** 上绘制 **`B=1..128` 批次扫描轨迹与最优 SLO 批次 `B*`**，提供精确 VRAM 分区、`TTFT/TPOT` 时延 SLO、**集群 Goodput %**、**64-GPU 爆炸半径**及 **5 档 Nebius NVIDIA 集群选型对比表**（`8x B200`、`8x H200`、`4x H200`、`8x H100`、`8x L40S`，标注 `PARETO OPTIMAL`）。
-5. **6 工具 JSON-RPC 2.0 `stdio` MCP 服务器（`rooflineops/mcp_server.py`）与双皮肤 Web 仪表台**
-   - 通过 `stdio` MCP 提供 `audit_gpu_node`、`parse_xid_dmesg`、`parse_nvidia_smi_xml`、`parse_nccl_busbw`、`simulate_llm_roofline`、`diagnose_cluster` 六大工具。
-   - 默认 **01 `ATELIER SILICON`**，一键切换 **03 `SUB-ZERO PRECISION`** 驾驶舱皮肤、**暗/亮 OKLCH 极性切换**与 **`⌘K` / `Ctrl+K`** SRE 命令面板。
+- **5 秒 NVIDIA HGX 硬件门控与慢卡雷达（`rooflineops/gpu_gate.py`）**：
+  - 实时校验 19 项 `nvidia-smi` 指标（`power.limit` 与 `power.default_limit`、空闲功耗、SM 频率、4 类降频标志与 PCIe 链路代际/通道数）。
+  - 通过零依赖 **CUDA Driver API（`ctypes` → `libcuda.so.1` / `nvcuda.dll`）** 执行 `128 MB` 锁页内存 `H2D` / `D2H` / `D2D` 实测微探针，并检测 Linux `cgroup` 内存上限陷阱（`/sys/fs/cgroup/memory.max` vs `/proc/meminfo`）。
+  - 基于 8 卡 HGX 基板同侪归一化 NCCL 步长 z-score（`z > 2.0σ`，如 0 Xid 下 GPU5 达到 `84°C`、`1410 MHz`、`184.6 ms`、`+2.47σ`）精准隔离静默慢卡，同时监测 `HBM ECC DBE`、`NVLink CRC` 与 `InfiniBand SymbolErrorCounter`。
+  - 量化 **集群有效算力 Goodput %** 与 **64-GPU 作业波及损失（`$/day`）**，签发 **SHA-256 物理校验回执**（`VERIFIED_DEPLOY` / `REFUSE_DEPLOY`），并支持一键 **闭环隔离与替换恢复验证**（Goodput `77.1% → 100.0%`，日挽回 `+$1,231/day`）。
+- **三层 NVIDIA Nemotron 3 多轮工具调用与防幻觉校验器（`rooflineops/nebius_client.py`, `agent.py`）**：
+  - 在 Nebius Token Factory（`https://api.tokenfactory.nebius.com/v1`）上按故障级别路由至三档 NVIDIA Nemotron 3 模型：
+    - `NANO`（`nvidia/nemotron-3-nano-30b-a3b`，较 Ultra 节省 `82%` Token 成本）：健康节点快速确认
+    - `SUPER`（`nvidia/nemotron-3-super-120b-a12b`，节省 `54%`）：单节点慢卡/降频/显存根因分析
+    - `ULTRA`（`nvidia/Nemotron-3-Ultra-550B`）：`FATAL_RMA` 与多节点集群级隔离综合研判
+  - 面向 5 项确定性 SRE 工具（`audit_gpu_node`、`simulate_llm_roofline`、`simulate_batch_sweep`、`compare_nebius_nvidia_fleet`、`generate_quarantine_runbook`）运行真实的 **多轮 `tool_choice: "auto"` 函数调用循环**。
+  - 独立的 **数值落地物理校验器**（`verify_numeric_grounding`）将输出中的 `tok/s` 声明与实测 Roofline 上下界比对，若发现编造数值则自动触发纠正轮次。
+- **多模态监控截图诊断（`nvidia/nemotron-3.5-super-vl-120b-a12b`）**：
+  - 支持拖拽、文件上传或 `Ctrl+V` 粘贴 Grafana / DCGM / `nvidia-smi` / Slurm 的 PNG/JPEG/WEBP 截图（`POST /api/analyze/vision`）。
+  - 调用 `nvidia/nemotron-3.5-super-vl-120b-a12b` 识别画面中的 GPU 异常指标，直接联动 HGX 门控场景并生成 Slurm/Kubernetes 隔离手册（未配置 `NEBIUS_API_KEY` 时运行本地 PNG 元数据预检）。
+- **双对数物理 Roofline、批大小扫描（`B=1..128`）与 Nebius 机群帕累托矩阵（`rooflineops/roofline.py`）**：
+  - 内置 **12 款 NVIDIA GPU**（`B200 SXM`..`RTX 4060 Ti`）与 **7 款开源权重 LLM 预设**（含 `Nemotron-3-Super-120B (12B Active MoE)` 与 `Nemotron-3-Ultra-550B`）官方物理参数。
+  - 绘制内联 SVG 双对数 Roofline 图（`FLOP/B` vs `TFLOPS`），扫描 `B=1..128` 定位满足交互式 `TTFT / TPOT` SLO 的最优并发 `B*`，并对比 5 档 Nebius AI Cloud NVIDIA 机群（`8x B200`..`8x L40S`）的帕累托最优 `$/1M` 输出 Token 成本。
+- **内核取证、6 合 1 生产运维手册与 7 工具 MCP 服务器（`xid_parser.py`, `mcp_server.py`）**：
+  - 解码 **17 条 Hopper/Blackwell `dmesg` NVRM Xid 规则**（`13`–`149`），解析 `nvidia-smi -q -x` XML 导出，并对照 NVLink 4.0/5.0 线速审计 `nccl-tests` `busbw`。
+  - 一键生成 **Slurm**、**Kubernetes**、**DCGM / IB**、**Prometheus DCGM YAML**、**Slurm Prolog** 与 **K8s Node Problem Detector JSON** 生产脚本。
+  - 通过 `stdio` 暴露 **7 项 JSON-RPC 2.0 MCP 工具**：`audit_gpu_node`、`parse_xid_dmesg`、`parse_nvidia_smi_xml`、`parse_nccl_busbw`、`simulate_llm_roofline`、`analyze_dashboard_screenshot`、`diagnose_cluster`。
 
 ---
 
-## 快速开始
+## 目录结构
 
-```bash
-# 1. 运行单元测试、Nemotron 3 路由、恢复校验、批次扫描、帕累托矩阵、Xid/XML/NCCL、MCP 6 工具与 HTTP E2E 测试（10/10 项测试）
-python -m unittest discover -s tests -v
-
-# 2. 可选：启用 Nebius Token Factory 实时三层 NVIDIA Nemotron 3 推理
-export NEBIUS_API_KEY="your_nebius_token_factory_key"
-
-# 3. 启动 ROOFLINEOPS Web 仪表台
-python -m rooflineops.server --host 127.0.0.1 --port 8788 --open
-
-# 4. 或以 6 工具 stdio MCP 服务器模式运行
-python -m rooflineops.mcp_server
+```text
+nebius-rooflineops-agent/
+├── rooflineops/
+│   ├── gpu_gate.py          # 19 项 nvidia-smi 门控、ctypes CUDA 探针、cgroup、HGX 雷达
+│   ├── roofline.py          # 12 GPU 物理 Roofline、显存预算、B=1..128 扫描、Nebius 帕累托
+│   ├── xid_parser.py        # 17 条 Xid 解码、XML 解析、NCCL busbw、6 合 1 运维手册
+│   ├── nebius_client.py     # 多层 Nemotron 3 工具循环、物理校验器与 Nemotron-3.5-VL
+│   ├── agent.py             # 5 阶段自主 SRE 流水线、SHA-256 回执与闭环恢复验证
+│   ├── mcp_server.py        # 7 工具 JSON-RPC 2.0 MCP 服务器（stdio）
+│   ├── server.py            # 零依赖 ThreadingHTTPServer REST 与 Web 控制台
+│   └── static/              # 双主题（Instrument / Cockpit）、深浅模式、⌘K SRE 工作台
+├── tests/test_rooflineops.py # 12 项单元、多轮工具/校验器、VL、MCP 与 HTTP E2E 测试
+├── Dockerfile
+├── render.yaml
+└── pyproject.toml
 ```
 
 ---
 
-## 验证记录
+## 快速启动
 
-已在 Python 3.12 本地完成验证（`python -m unittest discover -s tests -v`）：
-- **`10/10` 项测试全部通过（0 警告）**：覆盖健康 HGX H200（`100.0%` Goodput、`$0/day`、`NANO -82%`）、GPU 5 热慢节点（`SUPER -54%`、`z > 2σ`、`Latency SLO PASS`）、`dmesg` Xid 79 `FATAL_RMA`（升级 `ULTRA`、`0.0%` Goodput）、`nvidia-smi -q -x` XML、`nccl-tests` `busbw` + Prometheus YAML + Slurm Prolog + K8s NPD JSON、SHA-256 校验凭证与闭环恢复 + `B=1..128` 批次扫描 + 5 档 Nebius NVIDIA 帕累托集群矩阵、`cgroup` OOM 与 KV 修复、6 工具 MCP JSON-RPC 及 HTTP 端到端测试。
-- **浏览器视觉质检**：在 `1440×900` 与 `1280×900` 分辨率下验证双皮肤、双极性、GPU 5 跨页跳转 NCCL 审计、Prometheus YAML 标签及 `⌘K` 命令面板，`0` 控制台错误、`0` 水平溢出。
+```bash
+# 1. 运行全部 12 项单元、取证、多轮 Nemotron 工具/校验器、VL、MCP 与 HTTP 端到端测试
+python -m unittest discover -s tests -v
+
+# 2. （可选）配置 Nebius Token Factory 密钥以启用实时 NVIDIA Nemotron 3 与 3.5-VL
+export NEBIUS_API_KEY="your_nebius_token_factory_key"
+export NEBIUS_BASE_URL="https://api.tokenfactory.nebius.com/v1"
+
+# 3. 启动 Web 控制台（打开 http://127.0.0.1:8788）
+python -m rooflineops.server --host 127.0.0.1 --port 8788 --open
+
+# 4. 启动 7 工具 stdio JSON-RPC MCP 服务器
+python -m rooflineops.mcp_server
+```
+
+### Docker / 云端部署
+
+```bash
+docker build -t rooflineops .
+docker run -p 8788:8788 -e PORT=8788 -e NEBIUS_API_KEY="$NEBIUS_API_KEY" rooflineops
+```
+
+也可直接通过内置 [`render.yaml`](render.yaml) 一键部署（健康检查端点：`GET /api/health`）。
+
+---
+
+## 验证结果
+
+- `python -m unittest discover -s tests -v`：**`12/12` PASS**（健康 8× H200 HGX 门控、GPU5 `+2.47σ` 静默慢卡隔离、Xid 63/74/79 `FATAL_RMA` 解码、`nvidia-smi` XML 审计、Docker `cgroup` OOM 治理、多轮 `tool_choice: "auto"` Nemotron 工具执行与防幻觉校验器纠错验证、`nvidia/nemotron-3.5-super-vl-120b-a12b` 截图诊断、7 工具 MCP JSON-RPC、闭环恢复回执、批大小最优 `B*`、5 档 Nebius 帕累托矩阵及实时 HTTP E2E）。
 
 ## 许可证
 
-MIT License — 详见 [LICENSE](LICENSE)。
+MIT License — 详见 [`LICENSE`](LICENSE)。
